@@ -1,0 +1,86 @@
+--- a/modules/audio_output/wasapi.c
++++ b/modules/audio_output/wasapi.c
+@@ -126,8 +126,17 @@
+     UINT32 frames; /**< Total buffer size (frames) */
+     bool s24s32; /**< Output configured as S24N, but input as S32N */
+     vlc_tick_t first_pts;
++    HANDLE pump_timer; /**< Local fix: wakes the owner while in exclusive (timer-driven) mode */
+ } aout_stream_sys_t;
+ 
++/* Local fix, see Start(): in exclusive mode the stream is timer-driven, so nothing signals the owner's
++ * "buffer ready" event. This periodic timer does, and Play() then tops the device buffer up. */
++static VOID CALLBACK PumpCallback(PVOID param, BOOLEAN fired)
++{
++    (void) fired;
++    SetEvent((HANDLE) param);
++}
++
+ /*** VLC audio output callbacks ***/
+ static void TimingReport(aout_stream_t *s)
+ {
+@@ -610,6 +619,9 @@
+ 
+     aout_stream_DisarmTimer(s);
+ 
++    if (sys->pump_timer != NULL)
++        DeleteTimerQueueTimer(NULL, sys->pump_timer, INVALID_HANDLE_VALUE);
++
+     if (sys->started_state == STARTED_STATE_OK)
+         IAudioClient_Stop(sys->client);
+ 
+@@ -777,6 +789,7 @@
+     if (unlikely(sys == NULL))
+         return E_OUTOFMEMORY;
+     sys->client = NULL;
++    sys->pump_timer = NULL;
+     sys->started_state = STARTED_STATE_INIT;
+ 
+     /* Configure audio stream */
+@@ -897,11 +910,15 @@
+     if (shared_mode == AUDCLNT_SHAREMODE_SHARED)
+         buffer_duration = 0;
+ 
++    /* Local fix: an event-driven exclusive stream must be fed exactly one full buffer per event, which
++     * Play() does not do (it writes whatever fits, as for a shared stream), so every write failed with
++     * AUDCLNT_E_BUFFER_SIZE_ERROR and HDMI bitstream passthrough (TrueHD, DTS-HD, ...) stayed silent.
++     * Some HDMI drivers also reject the 200 ms event-driven buffer outright with E_INVALIDARG.
++     * Exclusive streams are therefore opened timer-driven, as VLC 3 does, and pumped by PumpCallback. */
++    const bool event_driven = shared_mode != AUDCLNT_SHAREMODE_EXCLUSIVE;
+     hr = IAudioClient_Initialize(sys->client, shared_mode,
+-                                 AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+-                                 buffer_duration,
+-                                 shared_mode == AUDCLNT_SHAREMODE_EXCLUSIVE ? buffer_duration : 0,
+-                                 pwf, sid);
++                                 event_driven ? AUDCLNT_STREAMFLAGS_EVENTCALLBACK : 0,
++                                 buffer_duration, 0, pwf, sid);
+     CoTaskMemFree(pwf_closest);
+     if (FAILED(hr))
+     {
+@@ -909,8 +926,16 @@
+         goto error;
+     }
+ 
+-    hr = IAudioClient_SetEventHandle(sys->client,
+-                                     aout_stream_GetBufferReadyEvent(s));
++    if (event_driven)
++        hr = IAudioClient_SetEventHandle(sys->client,
++                                         aout_stream_GetBufferReadyEvent(s));
++    else if (!CreateTimerQueueTimer(&sys->pump_timer, NULL, PumpCallback,
++                                    aout_stream_GetBufferReadyEvent(s), 20, 20,
++                                    WT_EXECUTEINTIMERTHREAD))
++    {
++        sys->pump_timer = NULL;
++        hr = HRESULT_FROM_WIN32(GetLastError());
++    }
+     if (FAILED(hr))
+     {
+         msg_Err(s, "cannot set audio client EventHandle (error 0x%lX)", hr);
+@@ -946,6 +971,8 @@
+     return S_OK;
+ error:
+     CoTaskMemFree(pwf_mix);
++    if (sys->pump_timer != NULL)
++        DeleteTimerQueueTimer(NULL, sys->pump_timer, INVALID_HANDLE_VALUE);
+     if (sys->client != NULL)
+         IAudioClient_Release(sys->client);
+     free(sys);

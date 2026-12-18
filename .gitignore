@@ -1,0 +1,6 @@
+out/
+*.o
+*.dll
+*.exe
+*.log
+installer/out/

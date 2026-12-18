@@ -1,0 +1,22 @@
+DVLC - Dolby Vision plugin for VLC
+
+This adds one decoder plugin to an existing VLC installation. After that, HEVC Dolby Vision files
+(MKV or MP4, profiles 5 and 8) opened in VLC are shown through the Dolby Vision engine of Windows,
+the same one Windows Media Player uses. Other files play exactly as before.
+
+You need:
+  - Windows 11 with HDR switched on, and a display Windows lists as Dolby Vision capable
+  - "Dolby Vision Extensions" and "HEVC Video Extensions" from the Microsoft Store
+  - 64-bit VLC 3.0.x, or the VLC 4 nightly this build was made for
+
+Good to know:
+  - There is no HDR10 fallback. If the Dolby engine cannot run (HDR off, extension missing),
+    a Dolby Vision file shows an error instead of a picture.
+  - To switch the plugin off without uninstalling: VLC > Tools > Preferences > Show settings: All >
+    Input / Codecs > Video codecs > Dolby Vision.
+  - To send TrueHD / DTS-HD to a receiver untouched: VLC > Tools > Preferences > Audio >
+    "HDMI/SPDIF audio passthrough": Enabled, and pick the receiver as the output device.
+  - Nothing from Dolby or Microsoft is included. This project is not affiliated with Dolby,
+    Microsoft or VideoLAN.
+
+Close VLC before continuing.
