@@ -17,7 +17,7 @@ Status: tested on one PC with two titles. Treat it as a working proof of concept
 
 ## Install
 
-Run `DVLC-Setup-<version>.exe` (build it as described below, or take it from a release). It finds VLC,
+Run `DVLC-Setup-0.2.0.exe`. It finds VLC,
 asks for administrator rights because VLC lives in Program Files, copies one DLL into `plugins\codec`
 and refreshes VLC's plugin cache. One installer covers both VLC 3.0.x and the VLC 4 nightly: it looks at
 the VLC in the folder you choose and installs the matching build. Uninstall from Windows' "Installed
